@@ -1,0 +1,261 @@
+// Simple E-Commerce Store using Node.js + Express.js
+// Save as: server.js
+// Run:
+// 1. npm init -y
+// 2. npm install express body-parser express-session
+// 3. node server.js
+// Open browser: http://localhost:3000
+
+const express = require("express");
+const bodyParser = require("body-parser");
+const session = require("express-session");
+
+const app = express();
+
+app.use(bodyParser.urlencoded({ extended: true }));
+app.use(express.static("public"));
+
+app.use(
+  session({
+    secret: "ecommerce_secret",
+    resave: false,
+    saveUninitialized: true,
+  })
+);
+
+// Sample Products
+const products = [
+  { id: 1, name: "Laptop", price: 50000 },
+  { id: 2, name: "Mobile", price: 20000 },
+  { id: 3, name: "Headphones", price: 2000 },
+];
+
+// Users and Orders
+let users = [];
+let orders = [];
+
+// Home Page
+app.get("/", (req, res) => {
+  let html = `
+  <html>
+  <head>
+    <title>E-Commerce Store</title>
+    <style>
+      body{
+        font-family: Arial;
+        background:#f4f4f4;
+        padding:20px;
+      }
+      .product{
+        background:white;
+        padding:15px;
+        margin:10px;
+        border-radius:10px;
+      }
+      button{
+        padding:10px;
+        background:black;
+        color:white;
+        border:none;
+      }
+      a{
+        margin-right:15px;
+      }
+    </style>
+  </head>
+  <body>
+
+  <h1>Simple E-Commerce Store</h1>
+
+  <a href="/">Home</a>
+  <a href="/cart">Cart</a>
+  <a href="/register">Register</a>
+  <a href="/login">Login</a>
+
+  <hr>
+  `;
+
+  products.forEach((p) => {
+    html += `
+      <div class="product">
+        <h2>${p.name}</h2>
+        <p>Price: ₹${p.price}</p>
+        <a href="/product/${p.id}">
+          <button>View Details</button>
+        </a>
+      </div>
+    `;
+  });
+
+  html += `</body></html>`;
+  res.send(html);
+});
+
+// Product Details
+app.get("/product/:id", (req, res) => {
+  const product = products.find((p) => p.id == req.params.id);
+
+  res.send(`
+    <html>
+    <body>
+      <h1>${product.name}</h1>
+      <p>Price: ₹${product.price}</p>
+
+      <form action="/add-to-cart/${product.id}" method="POST">
+        <button type="submit">Add to Cart</button>
+      </form>
+
+      <br>
+      <a href="/">Back</a>
+    </body>
+    </html>
+  `);
+});
+
+// Add to Cart
+app.post("/add-to-cart/:id", (req, res) => {
+  const product = products.find((p) => p.id == req.params.id);
+
+  if (!req.session.cart) {
+    req.session.cart = [];
+  }
+
+  req.session.cart.push(product);
+
+  res.redirect("/cart");
+});
+
+// Cart Page
+app.get("/cart", (req, res) => {
+  let cart = req.session.cart || [];
+
+  let total = 0;
+
+  let html = `
+    <html>
+    <body>
+      <h1>Shopping Cart</h1>
+  `;
+
+  cart.forEach((item) => {
+    total += item.price;
+
+    html += `
+      <p>
+        ${item.name} - ₹${item.price}
+      </p>
+    `;
+  });
+
+  html += `
+      <h2>Total: ₹${total}</h2>
+
+      <form action="/order" method="POST">
+        <button type="submit">Place Order</button>
+      </form>
+
+      <br>
+      <a href="/">Continue Shopping</a>
+    </body>
+    </html>
+  `;
+
+  res.send(html);
+});
+
+// Register Page
+app.get("/register", (req, res) => {
+  res.send(`
+    <html>
+    <body>
+      <h1>User Registration</h1>
+
+      <form method="POST" action="/register">
+        <input type="text" name="username" placeholder="Username" required><br><br>
+        <input type="password" name="password" placeholder="Password" required><br><br>
+
+        <button type="submit">Register</button>
+      </form>
+    </body>
+    </html>
+  `);
+});
+
+// Register User
+app.post("/register", (req, res) => {
+  const { username, password } = req.body;
+
+  users.push({ username, password });
+
+  res.send(`
+    <h1>Registration Successful</h1>
+    <a href="/login">Login Now</a>
+  `);
+});
+
+// Login Page
+app.get("/login", (req, res) => {
+  res.send(`
+    <html>
+    <body>
+      <h1>User Login</h1>
+
+      <form method="POST" action="/login">
+        <input type="text" name="username" placeholder="Username" required><br><br>
+        <input type="password" name="password" placeholder="Password" required><br><br>
+
+        <button type="submit">Login</button>
+      </form>
+    </body>
+    </html>
+  `);
+});
+
+// Login User
+app.post("/login", (req, res) => {
+  const { username, password } = req.body;
+
+  const user = users.find(
+    (u) => u.username === username && u.password === password
+  );
+
+  if (user) {
+    req.session.user = user;
+
+    res.send(`
+      <h1>Login Successful</h1>
+      <a href="/">Go to Home</a>
+    `);
+  } else {
+    res.send(`
+      <h1>Invalid Username or Password</h1>
+      <a href="/login">Try Again</a>
+    `);
+  }
+});
+
+// Place Order
+app.post("/order", (req, res) => {
+  const cart = req.session.cart || [];
+
+  if (cart.length === 0) {
+    return res.send("<h1>Cart is Empty</h1>");
+  }
+
+  orders.push({
+    items: cart,
+    date: new Date(),
+  });
+
+  req.session.cart = [];
+
+  res.send(`
+    <h1>Order Placed Successfully!</h1>
+    <a href="/">Shop Again</a>
+  `);
+});
+
+// Start Server
+app.listen(3000, () => {
+  console.log("Server running on http://localhost:3000");
+});
